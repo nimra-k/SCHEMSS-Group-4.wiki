@@ -1,4 +1,6 @@
 **Cloud Computing Architecture for Smart Environmental Monitoring of Cargo Hold**
+<img width="575" alt="image" src="https://github.com/user-attachments/assets/0f07b8b6-3018-48d5-9f26-cb4f78f9923e" />
+
 
 The smart environmental monitoring system for cargo hold safety integrates a robust combination of sensors and cloud computing technologies to detect and respond to potentially hazardous conditions such as temperature spikes, gas leaks, high humidity and fire. This project leverages the power of real-time data acquisition, edge processing, and cloud integration to ensure a proactive safety framework, particularly suited for confined or high-risk environments like marine cargo holds or industrial storage compartments.
 
