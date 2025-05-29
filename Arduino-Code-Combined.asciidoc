@@ -1,3 +1,8 @@
+## 🚨 ESP8266 WiFi Sensor Monitoring Code
+
+This code connects an ESP8266 to WiFi and an MQTT broker. It monitors flame, gas, temperature, and humidity, controls LEDs, a buzzer, and a fan based on sensor readings. Fan stays on 3 seconds after any warning.
+
+```cpp
 #include <ESP8266WiFi.h>
 #include <PubSubClient.h>
 #include <DHT.h>
@@ -29,24 +34,24 @@ const int gasSensorPin = A0;
 const int BUZZER = D4;
 const int FAN = D2;
 
-// MQ-6 calibration
+// MQ-6 gas sensor calibration constants
 const int RL = 5000;
 const float R0 = 35791.5;
 
-// DHT11 setup
+// DHT11 sensor setup
 #define DHTPIN D1
 #define DHTTYPE DHT11
 DHT dht(DHTPIN, DHTTYPE);
 
-// Clients
+// WiFi and MQTT clients
 WiFiClient espClient;
 PubSubClient client(espClient);
 
-// Control flags
+// Manual override flags
 bool manualOverride = false;
 bool manualState = false;
 
-// Timing
+// Sensor timing
 unsigned long lastFlameMillis = 0;
 unsigned long flameInterval = 1000;
 unsigned long lastTempHumMillis = 0;
@@ -54,12 +59,8 @@ unsigned long tempHumInterval = 2000;
 unsigned long lastGasMillis = 0;
 unsigned long gasInterval = 3000;
 
-// Buzzer/fan timers
-bool buzzerActive = false;
-unsigned long buzzerActivatedMillis = 0;
-
-bool fanActive = false;
-unsigned long fanActivatedMillis = 0;
+// Fan timing
+unsigned long fanOnUntil = 0;
 
 void connectWiFi() {
   Serial.print("Connecting to WiFi: ");
@@ -80,13 +81,14 @@ void callback(char* topic, byte* payload, unsigned int length) {
     message += (char)payload[i];
   }
   message.trim();
+
   Serial.print("Received MQTT control: ");
   Serial.println(message);
 
   if (message == "1") {
     manualOverride = true;
     manualState = true;
-    Serial.println("Manual ON: All OFF");
+    Serial.println("Manual ON: LEDs & Buzzer OFF");
     digitalWrite(LED_RED, LOW);
     digitalWrite(LED_BLUE, LOW);
     digitalWrite(LED_GREEN, LOW);
@@ -96,7 +98,7 @@ void callback(char* topic, byte* payload, unsigned int length) {
   } else if (message == "0") {
     manualOverride = true;
     manualState = false;
-    Serial.println("Manual OFF: All ON");
+    Serial.println("Manual OFF: LEDs & Buzzer ON");
     digitalWrite(LED_RED, HIGH);
     digitalWrite(LED_BLUE, HIGH);
     digitalWrite(LED_GREEN, HIGH);
@@ -113,14 +115,16 @@ void callback(char* topic, byte* payload, unsigned int length) {
 
 void reconnectMQTT() {
   while (!client.connected()) {
-    Serial.print("Connecting to MQTT...");
+    Serial.print("Connecting to MQTT broker...");
     if (client.connect("Simon_LED_001", mqttUser, mqttPassword)) {
       Serial.println("Connected!");
       client.subscribe(mqttSubTopic);
+      Serial.print("Subscribed to topic: ");
+      Serial.println(mqttSubTopic);
     } else {
       Serial.print("Failed, rc=");
       Serial.print(client.state());
-      Serial.println(". Retrying...");
+      Serial.println(". Retrying in 5 seconds...");
       delay(5000);
     }
   }
@@ -146,6 +150,7 @@ void setup() {
   digitalWrite(FAN, LOW);
 
   connectWiFi();
+
   client.setServer(mqttServer, mqttPort);
   client.setCallback(callback);
   reconnectMQTT();
@@ -159,38 +164,57 @@ void loop() {
   }
   client.loop();
 
-  unsigned long now = millis();
+  unsigned long currentMillis = millis();
 
-  // Flame
-  if (now - lastFlameMillis >= flameInterval) {
-    lastFlameMillis = now;
+  if (manualOverride && manualState == false) {
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_BLUE, LOW);
+    digitalWrite(LED_GREEN, LOW);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(BUZZER, LOW);
+    digitalWrite(FAN, LOW);
+    delay(50);
+    return;
+  }
+
+  if (fanOnUntil > currentMillis) {
+    digitalWrite(FAN, HIGH);
+  } else if (!manualOverride) {
+    digitalWrite(FAN, LOW);
+  }
+
+  // Flame detection
+  if (currentMillis - lastFlameMillis >= flameInterval) {
+    lastFlameMillis = currentMillis;
+
     int flameVal = digitalRead(FlameDO);
+
     if (!manualOverride) {
       if (flameVal == HIGH) {
-        Serial.println("Flame Detected!");
+        Serial.println("Flame Detected, action needed!!!");
         client.publish(mqttPubTopicFlame, "Flame Detected");
         digitalWrite(LED_RED, HIGH);
         digitalWrite(BUZZER, HIGH);
-        buzzerActive = true;
-        buzzerActivatedMillis = now;
-        digitalWrite(FAN, HIGH);
-        fanActive = true;
-        fanActivatedMillis = now;
+        fanOnUntil = currentMillis + 3000;
       } else {
-        Serial.println("No Flame Detected.");
+        Serial.println("No Flame Detected, system okay.");
         client.publish(mqttPubTopicFlame, "System okay");
         digitalWrite(LED_RED, LOW);
+        digitalWrite(BUZZER, LOW);
       }
     }
   }
 
-  // Temperature & Humidity
-  if (now - lastTempHumMillis >= tempHumInterval) {
-    lastTempHumMillis = now;
+  // Temperature and Humidity
+  if (currentMillis - lastTempHumMillis >= tempHumInterval) {
+    lastTempHumMillis = currentMillis;
+
     float humidity = dht.readHumidity();
     float temperature = dht.readTemperature();
 
-    if (!isnan(humidity) && !isnan(temperature)) {
+    if (isnan(humidity) || isnan(temperature)) {
+      Serial.println("Failed to read from DHT11 sensor!");
+    } else {
       const char* tempStatus;
 
       if (temperature <= 15.0) {
@@ -204,11 +228,7 @@ void loop() {
         if (!manualOverride) {
           digitalWrite(LED_GREEN, HIGH);
           digitalWrite(BUZZER, HIGH);
-          buzzerActive = true;
-          buzzerActivatedMillis = now;
-          digitalWrite(FAN, HIGH);
-          fanActive = true;
-          fanActivatedMillis = now;
+          fanOnUntil = currentMillis + 3000;
         }
       }
 
@@ -216,79 +236,56 @@ void loop() {
         if (humidity < 50.0 || humidity > 70.0) {
           digitalWrite(LED_YELLOW, HIGH);
           digitalWrite(BUZZER, HIGH);
-          buzzerActive = true;
-          buzzerActivatedMillis = now;
-          digitalWrite(FAN, HIGH);
-          fanActive = true;
-          fanActivatedMillis = now;
+          fanOnUntil = currentMillis + 3000;
         } else {
           digitalWrite(LED_YELLOW, LOW);
+          digitalWrite(BUZZER, LOW);
         }
       }
 
       char tempPayload[64];
-      snprintf(tempPayload, sizeof(tempPayload), "{\"temperature\": %.1f, \"status\": \"%s\"}", temperature, tempStatus);
+      snprintf(tempPayload, sizeof(tempPayload),
+               "{\"temperature\": %.1f, \"status\": \"%s\"}",
+               temperature, tempStatus);
       client.publish(mqttPubTopicTemp, tempPayload);
 
       char humPayload[64];
-      snprintf(humPayload, sizeof(humPayload), "{\"humidity\": %.1f}", humidity);
+      snprintf(humPayload, sizeof(humPayload),
+               "{\"humidity\": %.1f}",
+               humidity);
       client.publish(mqttPubTopicHumidity, humPayload);
-    } else {
-      Serial.println("DHT11 read failed!");
     }
   }
 
-  // Gas
-  if (now - lastGasMillis >= gasInterval) {
-    lastGasMillis = now;
+  // Gas detection
+  if (currentMillis - lastGasMillis >= gasInterval) {
+    lastGasMillis = currentMillis;
+
     float sensorValue = analogRead(gasSensorPin);
     float sensorVoltage = sensorValue * (5.0 / 1023.0);
     float Rs = ((5.0 - sensorVoltage) / sensorVoltage) * RL;
     float ratio = Rs / R0;
 
-    Serial.print("Gas Rs/R0: ");
-    Serial.println(ratio);
+    Serial.print("Sensor Value of Rs/R0 : ");
+    Serial.print(ratio);
 
     if (!manualOverride) {
       if (ratio < 0.5) {
-        Serial.println("Gas Detected!");
+        Serial.println(" Gas Detected !:O");
         digitalWrite(LED_BLUE, HIGH);
         digitalWrite(BUZZER, HIGH);
-        buzzerActive = true;
-        buzzerActivatedMillis = now;
-        digitalWrite(FAN, HIGH);
-        fanActive = true;
-        fanActivatedMillis = now;
-        String payload = "{\"gas\":\"detected\", \"ratio\": " + String(ratio, 2) + "}";
-        client.publish(mqttPubTopicGas, payload.c_str());
+        fanOnUntil = currentMillis + 3000;
+        String gasPayloadDetected = "{\"gas\":\"detected\", \"ratio\": " + String(ratio, 2) + "}";
+        client.publish(mqttPubTopicGas, gasPayloadDetected.c_str());
       } else {
-        Serial.println("No Gas.");
+        Serial.println(" No Gas Detected :D");
         digitalWrite(LED_BLUE, LOW);
-        String payload = "{\"gas\":\"none\", \"ratio\": " + String(ratio, 2) + "}";
-        client.publish(mqttPubTopicGas, payload.c_str());
+        digitalWrite(BUZZER, LOW);
+        String gasPayloadNone = "{\"gas\":\"none\", \"ratio\": " + String(ratio, 2) + "}";
+        client.publish(mqttPubTopicGas, gasPayloadNone.c_str());
       }
     }
   }
 
-  // Timed OFF for buzzer (1s) and fan (5s)
-  if (buzzerActive && now - buzzerActivatedMillis >= 1000) {
-    digitalWrite(BUZZER, LOW);
-    buzzerActive = false;
-  }
-  if (fanActive && now - fanActivatedMillis >= 5000) {
-    digitalWrite(FAN, LOW);
-    fanActive = false;
-  }
-
-  // Manual override OFF state (fully deactivate)
-  if (manualOverride && manualState == false) {
-    digitalWrite(LED_RED, LOW);
-    digitalWrite(LED_BLUE, LOW);
-    digitalWrite(LED_GREEN, LOW);
-    digitalWrite(LED_YELLOW, LOW);
-    digitalWrite(BUZZER, LOW);
-    digitalWrite(FAN, LOW);
-  }
-
-  delay(50); // brief delay to avoid busy loop
+  delay(50);
 }
