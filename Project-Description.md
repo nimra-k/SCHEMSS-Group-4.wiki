@@ -1,15 +1,19 @@
-```Overview```
 
-```SCHEMSS is an Industry 4.0–ready Industrial Cyber-Physical System (ICPS) designed to turn sealed grain holds on bulk carriers into fully instrumented, self-monitoring environments. By embedding temperature, humidity, gas and flame sensors on an ESP8266 microcontroller and streaming data via MQTT to a Node-RED dashboard (FlowFuse), SCHEMSS provides both local alarms (LEDs + buzzer) and real-time remote visibility—closing the “blind zone” that otherwise allows spoilage, toxic atmospheres or dust explosions to develop unseen.```
+## SCHEMSS  
+**Smart Cargo Hold Environmental Monitoring & Safety System**
 
-```Key Features:```
+### Overview  
+SCHEMSS is an Industry 4.0–driven Industrial Cyber-Physical System (ICPS) designed to transform sealed grain holds on bulk carriers into fully instrumented, self-monitoring environments. By embedding temperature, humidity, gas and flame sensors on an ESP8266 microcontroller and streaming data via MQTT to a Node-RED dashboard, SCHEMSS closes the “blind zone” in cargo holds—preventing spoilage, toxic atmospheres and dust explosions through real-time local alarms (LEDs + buzzer) and remote visibility.
 
-```Multi-Parameter Sensing: DHT11 (T & RH), MQ-6 gas sensor, flame detector```
-```Local Alerts: Color-coded LEDs + passive buzzer for immediate crew warning```
-```Cloud Dashboard: MQTT → Node-RED on FlowFuse for live trend graphs & thresholds```
+### Key Features  
+- **Multi-Parameter Sensing**  
+  - Temperature & humidity (DHT11)  
+  - Toxic gas detection (MQ-6)  
+  - Flame detection  
+- **Local Alerts**  
+  - Color-coded LEDs and an audible buzzer for immediate crew warning  
+- **Remote Monitoring**  
+  - MQTT → Node-RED on FlowFuse for live graphs, thresholds and historical logs  
+- **Automated Smart Contract**  
+  - Solidity `SCHEMSSWarranty` enforces on-chain warranty, fault reporting, refunds and a 90-day bonus reward  
 
-```Automated Smart Contract:```
-
-```Warranty & Bonus logic in Solidity (SCHEMSSWarranty)```
-```On-chain sensor registration, 2-year warranty enforcement, fault reporting & refund, 90-day fault-free bonus```
-```Transparent, gas-efficient, noReentrancy-protected Ether flows```
