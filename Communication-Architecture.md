@@ -1,1 +1,1 @@
-![CloudC drawio](https://github.com/user-attachments/assets/be7fdd70-dfde-4d57-ac17-4ff33c888951)
+<img width="205" alt="sdfghnmvgncgxdsrfgrhtcjyvgkujchxtgr" src="https://github.com/user-attachments/assets/0a688c97-c642-41f3-b1b7-5c313973eb01" />
