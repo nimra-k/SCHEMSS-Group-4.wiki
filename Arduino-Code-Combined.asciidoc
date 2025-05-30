@@ -220,7 +220,7 @@ void loop() {
       if (temperature <= 15.0) {
         tempStatus = "Safe";
         if (!manualOverride) digitalWrite(LED_GREEN, LOW);
-      } else if (temperature > 10.0 && temperature <= 30.0) {
+      } else if (temperature > 10.0 && temperature <= 20.0) {
         tempStatus = "Caution";
         if (!manualOverride) digitalWrite(LED_GREEN, LOW);
       } else {
